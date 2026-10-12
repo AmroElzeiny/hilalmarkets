@@ -123,7 +123,8 @@
 
     <div class="t-asset-actions t-no-print" style="border-top:0;padding-top:0;">
       <a class="t-action" href="{{ passport_list_href }}"><span data-icon="chevron_left" data-icon-class="icon-sm"></span>Back to the list</a>
-      <a class="t-action" href="{{ passport_report_href }}"><span data-icon="file_text" data-icon-class="icon-sm"></span>Open the full report</a>
+      {#- The Full Report is for members and kept out of search: `nofollow` so a crawler is not sent to the sign-up door. -#}
+      <a class="t-action" href="{{ passport_report_href }}" rel="nofollow" data-passport-report-link><span data-icon="file_text" data-icon-class="icon-sm"></span>Open the full report</a>
       {% if passport.identity and passport.identity.canonical_asset_id %}
       <button class="t-action" type="button" data-copy-reference="{{ passport.identity.canonical_asset_id }}"><span data-icon="copy" data-icon-class="icon-sm"></span>Copy reference</button>
       {% endif %}

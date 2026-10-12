@@ -10,6 +10,7 @@ What the move promised, each checked through the real app:
 * the standard in the address is the standard on the page, for every standard, not one
   sample — and the report link carries it on;
 * an old, wrong or stale link still lands on the coin's Passport rather than an error;
+* the Full Report is for members (see `test_passport_report_gate.py`);
 * `/dashboard/market/<coin>` and its report — the addresses in every alert email,
   Telegram button and notice already sent — forward there permanently, without asking
   anybody to sign in first.
@@ -244,6 +245,7 @@ async def test_the_standard_in_the_address_is_the_standard_on_the_page(test_cont
     # The report opens on the same standard.
     assert f"/passports/btc/report?methodology_id={chosen.id}" in html
 
+    await _signup_and_verify(test_context, email=f"standard-{index}@example.com")
     report = await test_context["client"].get(f"/passports/btc/report?methodology_id={chosen.id}")
     assert report.status_code == 200
     assert f"{name} v{chosen.version}" in report.text
@@ -322,6 +324,7 @@ async def test_a_signed_in_reader_gets_the_problem_form_with_their_own_token(tes
 
 async def test_the_passport_carries_no_forbidden_claim(test_context):
     await _seed(test_context, count=2)
+    await _signup_and_verify(test_context, email="claims-reader@example.com")
     for path in ("/passports/btc", "/passports/btc/report"):
         html = (await test_context["client"].get(path)).text.casefold()
         for claim in ("100% halal", "guaranteed halal", "guaranteed profit", "buy now"):
@@ -332,6 +335,7 @@ async def test_the_history_never_shows_an_internal_account_number(test_context):
     """The record was published by the platform, and the page says so in words."""
 
     await _seed(test_context, count=1)
+    await _signup_and_verify(test_context, email="history-reader@example.com")
     for path in ("/passports/btc", "/passports/btc/report"):
         html = (await test_context["client"].get(path)).text
         assert str(PUBLISHER_ID) not in html, path
@@ -676,6 +680,7 @@ async def test_a_signed_in_reader_is_sent_to_their_dashboard_instead(test_contex
 async def test_the_report_names_the_coin_and_carries_the_same_answer(test_context):
     await _seed(test_context, count=1, symbol="USDC", name="USD Coin", asset_type="token",
                 network="ethereum")
+    await _signup_and_verify(test_context, email="usdc-reader@example.com")
     html = (await test_context["client"].get("/passports/usdc/report")).text
 
     assert "<h1>USD Coin (USDC)</h1>" in html

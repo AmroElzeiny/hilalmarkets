@@ -8,7 +8,8 @@ Checked through the real app:
   a new key, and analytics settings (which draw nothing) are not part of it;
 * a copy taken under the page's key is put in the page's empty slots; a copy taken
   under any other key is not, so an old price or an old coin list can never be shown;
-* the Full Report is kept out of search results; the Passport itself stays indexable.
+* the Full Report is kept out of search results (for a visitor, even its sign-up door);
+  the Passport itself stays indexable.
 """
 
 from __future__ import annotations
@@ -22,6 +23,7 @@ import pytest
 from ai_market_monitor.api.routers import public as public_router
 from ai_market_monitor.core.site_content import PUBLIC_PAGES
 from ai_market_monitor.services import public_page_snapshots as snapshots
+from tests.integration.test_dashboard_web import _signup_and_verify
 from tests.integration.test_public_passports import _seed
 
 _RUNTIME = re.compile(r"window\.HilalMarketsRuntimeConfig = (\{.*?\});", re.DOTALL)
@@ -177,6 +179,12 @@ async def test_the_full_report_is_kept_out_of_search_results(test_context):
     assert _robots(passport.text).startswith("index,follow")
     assert "x-robots-tag" not in passport.headers
 
+    # A visitor only meets the sign-up door, and even that is marked "do not list".
+    door = await client.get("/passports/btc/report", follow_redirects=False)
+    assert door.status_code == 303
+    assert door.headers["x-robots-tag"] == "noindex,follow"
+
+    await _signup_and_verify(test_context, email="report-robots@example.com")
     report = await client.get("/passports/btc/report")
     assert report.status_code == 200
     assert _robots(report.text) == "noindex,follow"

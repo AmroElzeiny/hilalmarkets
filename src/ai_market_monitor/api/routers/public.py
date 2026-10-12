@@ -502,6 +502,33 @@ def _public_context(
 REPORT_ROBOTS = "noindex,follow"
 
 
+def _report_sign_up_door(request: Request, settings: Settings, report_path: str) -> Response:
+    """Where a reader who is not signed in goes when they open a Passport's Full Report.
+
+    The Passport itself stays open to everybody, and it is the page search engines list.
+    The Full Report is for members: a visitor is sent to sign up, and ``next`` carries the
+    exact report — coin and chosen standard — so they land on it once their account is
+    made. Sign-in is one link away on the sign-up page and keeps the same ``next``.
+
+    The session cookie belongs to the product's own hostname. On the website's hostname
+    nobody looks signed in, so the visitor is first sent to the same report on the
+    product's hostname: a member is shown it there at once, and anybody else is sent on
+    to sign up from there. Never on the product's hostname itself — that would loop.
+    """
+
+    if app_host(settings) is not None and not is_app_host(request, settings):
+        target = app_link(settings, report_path)
+    else:
+        target = market_account_links(settings, report_path)["signup"]
+    door = RedirectResponse(target, status_code=303)
+    # Who is asking decides the answer, so no shared cache may keep it, and the address
+    # stays out of search results even when a crawler only ever sees the redirect.
+    door.headers["Cache-Control"] = "private, no-store"
+    door.headers["Vary"] = "Cookie"
+    door.headers["X-Robots-Tag"] = REPORT_ROBOTS
+    return door
+
+
 def _react_runtime_config(context: dict[str, Any]) -> dict[str, Any]:
     """`window.HilalMarketsRuntimeConfig`: everything the landing bundle is handed.
 
@@ -873,9 +900,11 @@ async def _passport_page(
     or names it wrongly, still lands on the coin's Passport, on its default standard,
     rather than on an error.
 
-    The same page for every reader. The published record is read without an account
-    (`user_id=None`), so a visitor and a member see the same evidence; the only thing a
-    signed-in reader adds is the form for reporting a problem.
+    The Passport is the same page for every reader. The published record is read without
+    an account (`user_id=None`), so a visitor and a member see the same evidence; the only
+    thing a signed-in reader adds is the form for reporting a problem. The Full Report is
+    for members: a visitor is sent to sign up and brought back to it (see
+    :func:`_report_sign_up_door`).
     """
 
     if "market" in settings.stage_exposure.hidden_pages:
@@ -912,6 +941,10 @@ async def _passport_page(
     )
     asset = passport.assessment.canonical_asset
     chosen_id = passport.assessment.methodology_id
+    if report and user is None:
+        return _report_sign_up_door(
+            request, settings, passport_path(asset, methodology_id=chosen_id, report=True)
+        )
     standards = [
         {
             "id": str(item.methodology.id),
