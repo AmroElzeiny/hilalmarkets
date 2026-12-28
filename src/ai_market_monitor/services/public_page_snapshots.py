@@ -84,7 +84,7 @@ _SEEN_CLASS = re.compile(r"(?<=[\s\"])is-visible(?=[\s\"])")
 
 
 @lru_cache(maxsize=1)
-def _bundle_fingerprint() -> str:
+def landing_bundle_fingerprint() -> str:
     digest = hashlib.sha256()
     for name in ("landing.js", "landing.css"):
         with contextlib.suppress(OSError):
@@ -106,7 +106,7 @@ def render_key(runtime_config: Mapping[str, Any]) -> str:
     drawn = json.loads(money_json_dumps(drawn))
     payload = json.dumps(drawn, sort_keys=True, separators=(",", ":"))
     return hashlib.sha256(
-        (payload + "\n" + _bundle_fingerprint()).encode("utf-8")
+        (payload + "\n" + landing_bundle_fingerprint()).encode("utf-8")
     ).hexdigest()[:32]
 
 
@@ -295,7 +295,8 @@ async def _draw_pages(
 
 async def _draw_one(page: Any, url: str) -> None:
     await page.goto(url, wait_until="load")
-    await page.wait_for_selector("#root > *", state="attached")
+    # A cold page has a short server-rendered intro until React mounts the full page.
+    await page.wait_for_selector("#root > :not([data-public-page-intro])", state="attached")
     # Let the first effects run, so the copy is the settled page and not its first frame.
     with contextlib.suppress(Exception):
         await page.wait_for_load_state("networkidle", timeout=5_000)

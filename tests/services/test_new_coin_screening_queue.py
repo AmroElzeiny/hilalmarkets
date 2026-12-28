@@ -154,7 +154,7 @@ async def test_the_pipeline_counts_attempts_for_exactly_the_counted_states(
 
 
 # --------------------------------------------------------------------------------
-# One sweep after another until nothing is waiting.
+# Manually requested screening stops after one sweep.
 # --------------------------------------------------------------------------------
 
 
@@ -189,16 +189,22 @@ def sweep(monkeypatch, test_context):
     from ai_market_monitor.core import database
     from ai_market_monitor.services import automated_screen_pipeline
 
-    queued: list[bool] = []
     _Pipeline.seen = []
     _Pipeline.fail = False
+    class _AvailableLock:
+        async def __aenter__(self):
+            return True
+
+        async def __aexit__(self, *_):
+            return None
+
     monkeypatch.setattr(database, "SessionFactory", test_context["session_factory"])
     monkeypatch.setattr(automated_screen_pipeline, "AutomatedScreenPipeline", _Pipeline)
-    monkeypatch.setattr(worker_module, "_queue_next_screen_sweep", lambda: queued.append(True))
+    monkeypatch.setattr(worker_module, "_single_run", lambda key, seconds: _AvailableLock())
     monkeypatch.setattr(worker_module.settings, "unscreened_research_enabled", True)
     monkeypatch.setattr(worker_module.settings, "coinmarketcap_enabled", True)
     monkeypatch.setattr(worker_module.settings, "automated_screen_batch_limit", 3)
-    return worker_module, queued
+    return worker_module
 
 
 async def _waiting(test_context, symbols):
@@ -207,45 +213,38 @@ async def _waiting(test_context, symbols):
         await session.commit()
 
 
-async def test_sweeps_keep_coming_until_every_coin_is_read(test_context, sweep):
-    worker_module, queued = sweep
+async def test_one_sweep_leaves_remaining_coins_without_queuing_another(test_context, sweep):
+    worker_module = sweep
     symbols = [f"C{n:02d}" for n in range(7)]
     await _waiting(test_context, symbols)
 
-    rounds = 0
-    while True:
-        rounds += 1
-        before = len(queued)
-        payload = await worker_module._screen_researched_coins()
-        if len(queued) == before:
-            break
-        assert payload["next_sweep"] == "queued"
-        assert rounds < 10, "the sweeps never stopped"
+    payload = await worker_module._screen_researched_coins()
 
     async with test_context["session_factory"]() as session:
         read = set((await session.scalars(select(AutomatedScreenRun.symbol))).all())
-    assert read == set(symbols)
-    assert payload["still_waiting"] == 0
+    assert 0 < len(read) < len(symbols)
+    assert payload["still_waiting"] > 0
+    assert "next_sweep" not in payload
     # No coin was handed to two sweeps.
     started = [s for batch in _Pipeline.seen for s in batch[: _Pipeline.finished_per_sweep]]
     assert len(started) == len(set(started))
 
 
 async def test_a_sweep_that_finished_nothing_does_not_queue_another(test_context, sweep):
-    """An outage must not spin the worker; the daily beat tries again."""
+    """An outage must not spin the worker."""
 
-    worker_module, queued = sweep
+    worker_module = sweep
     _Pipeline.fail = True
     await _waiting(test_context, ["A", "B", "C", "D"])
 
     payload = await worker_module._screen_researched_coins()
 
-    assert queued == []
+    assert "next_sweep" not in payload
     assert payload["stored"] == 0
 
 
 async def test_a_second_sweep_while_one_runs_is_refused(test_context, sweep, monkeypatch):
-    worker_module, queued = sweep
+    worker_module = sweep
     await _waiting(test_context, ["A"])
 
     class _Held:

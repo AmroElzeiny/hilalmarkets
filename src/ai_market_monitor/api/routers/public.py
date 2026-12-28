@@ -87,6 +87,7 @@ from ai_market_monitor.services.hilal_methodology import (
 )
 from ai_market_monitor.services.interfaces import MarketDataProvider
 from ai_market_monitor.services.passport_page import (
+    passport_examples,
     passport_headline,
     related_passports,
     standard_name,
@@ -98,7 +99,11 @@ from ai_market_monitor.services.public_market import (
     PublicMarketService,
     market_account_links,
 )
-from ai_market_monitor.services.public_page_snapshots import load_snapshot, render_key
+from ai_market_monitor.services.public_page_snapshots import (
+    landing_bundle_fingerprint,
+    load_snapshot,
+    render_key,
+)
 from ai_market_monitor.services.public_passports import (
     linkable_passports,
     open_passport,
@@ -494,6 +499,7 @@ def _public_context(
     context["react_runtime_config"] = runtime_config
     # The page's version key: a kept copy of the drawn page is used only under this key.
     context["react_render_key"] = render_key(runtime_config)
+    context["landing_asset_version"] = landing_bundle_fingerprint()[:16]
     context["page_snapshot"] = {}
     return context
 
@@ -603,6 +609,10 @@ async def _render_public_page(
             if "market" in settings.stage_exposure.hidden_pages
             else request.url_for("public_market").path
         )
+        if extra["public_market_href"]:
+            extra["passport_examples"] = passport_examples(
+                await linkable_passports(session, settings)
+            )
     if page == "hilal_methodology":
         # Handed to the page at render time, never built into the bundle. The page says
         # how many conditions are approved and which coins were judged; both change when
@@ -825,6 +835,7 @@ async def market(
     chosen = await service.choose(methodologies, requested)
     metadata = PUBLIC_PAGE_BY_PAGE["market"]
     hidden = settings.stage_exposure.hidden_pages
+    passports = await linkable_passports(session, settings)
     context = _public_context(
         request,
         settings,
@@ -839,7 +850,8 @@ async def market(
         social_description=metadata.description,
         # Plain links in the page as sent, so a crawler reaches every Passport from the
         # screener: the same list, and the same rule, as the sitemap.
-        market_passports=await linkable_passports(session, settings),
+        market_passports=passports,
+        passport_examples=passport_examples(passports),
         market_faqs=market_screener_faqs(),
         status_definitions=_status_definitions(),
         market_read_next=[
@@ -956,6 +968,7 @@ async def _passport_page(
             ),
             "href": passport_path(asset, methodology_id=item.methodology.id, report=report),
             "selected": item.methodology.id == chosen_id,
+            "reviewed_at": item.review_date,
         }
         for item in comparison.results
         if item.status is not None
@@ -972,10 +985,12 @@ async def _passport_page(
                     passport.assessment.methodology_name,
                     passport.assessment.methodology_version,
                     passport.assessment.methodology_code,
-                    passport.assessment.status_label,
+                    STATUS_LABELS[passport.assessment.approved_status]
+                    if passport.assessment.approved_status else passport.assessment.status_label,
                 ),
                 "href": passport_path(asset, methodology_id=chosen_id, report=report),
                 "selected": True,
+                "reviewed_at": passport.assessment.reviewed_at,
             },
         )
     # The page's words are made from this record by one owner (`services/passport_page.py`),

@@ -198,6 +198,7 @@ async def test_a_visitor_opens_a_passport_without_an_account(test_context):
     assert page.status_code == 200, page.text[:600]
     html = page.text
     assert "<h1>Is Bitcoin (BTC) Halal?</h1>" in html
+    assert "<small>Evidence last checked</small><strong>Not recorded</strong>" in html
     # The website's own header and footer, not the dashboard's.
     assert '<div id="root"></div>' in html
     assert '<div id="hm-site-footer"></div>' in html
@@ -227,8 +228,10 @@ async def test_a_coin_under_several_standards_has_one_passport_with_a_picker(tes
     assert 'class="t-standard t-no-print"' in html
     assert 'action="/passports/btc"' in html
     assert "data-passport-standard-submit" in html
-    # The old second list of standards further down the page is gone.
-    assert "Other standards reviewed this coin" not in html
+    comparison = html.split("Compare the 2 reviews of Bitcoin", 1)[1].split("</details>", 1)[0]
+    assert comparison.count("Review date:") == 2
+    for _, href, _ in options:
+        assert href in _links(comparison)
 
 
 @pytest.mark.parametrize("index", range(len(STANDARDS)))
@@ -555,9 +558,10 @@ async def test_every_coin_opens_with_its_own_question_and_answer(
     assert f"{symbol} Evidence Passport" in _text(html, 'class="t-eyebrow"')
     assert _text(html, "data-passport-identity-line") == line
     answer = _text(html, "data-passport-answer")
-    assert answer == (
-        f"Under First test standard v1.0, {name} is currently classified as Eligible. "
-        f"{NOT_A_RULING}"
+    assert re.fullmatch(
+        r"The review dated \d{4}-\d{2}-\d{2} " + re.escape(
+            f"recorded {name} as Eligible under First test standard v1.0. {NOT_A_RULING}"
+        ), answer
     )
     # The answer comes before the standard picker and the result, as the page is read.
     assert html.index("data-passport-answer") < html.index('class="t-standard')
@@ -569,7 +573,7 @@ async def test_every_coin_opens_with_its_own_question_and_answer(
         f"Is {name} Halal? {symbol} Shariah Screening & Evidence | Hilal Markets"
     )
     assert head["og_title"] == f"Is {name} Halal? {symbol} Shariah Screening & Evidence"
-    for fact in (symbol, "Eligible", "First test standard v1.0", "Hilal Markets"):
+    for fact in (symbol, "Eligible", "First test standard v1.0", answer.split()[3]):
         assert fact in head["description"], fact
     assert head["og_description"] == head["description"]
     assert head["canonical"] == f"{base}/passports/{symbol.lower()}"
@@ -585,8 +589,8 @@ async def test_the_answer_follows_the_standard_and_the_canonical_does_not(test_c
     html = (await test_context["client"].get(f"/passports/btc?methodology_id={chosen.id}")).text
 
     answer = _text(html, "data-passport-answer")
-    assert answer.startswith(f"Under {standard} v{chosen.version}, Bitcoin is currently")
-    assert f"classified as {label}" in answer
+    assert answer.startswith("The review dated ")
+    assert f"recorded Bitcoin as {label} under {standard} v{chosen.version}." in answer
     for other, _other_status, _other_label in STANDARDS:
         if other != standard:
             assert other not in answer
@@ -685,8 +689,8 @@ async def test_the_report_names_the_coin_and_carries_the_same_answer(test_contex
 
     assert "<h1>USD Coin (USDC)</h1>" in html
     assert _head(html)["title"] == "USD Coin (USDC) Evidence report | Hilal Markets"
-    assert _text(html, "data-passport-answer").startswith(
-        "Under First test standard v1.0, USD Coin is currently classified as Eligible."
+    assert "recorded USD Coin as Eligible under First test standard v1.0." in _text(
+        html, "data-passport-answer"
     )
     assert "<td>Ethereum</td>" in html
     assert "<td>Token</td>" in html

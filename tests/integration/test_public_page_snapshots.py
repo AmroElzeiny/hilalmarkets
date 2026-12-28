@@ -49,10 +49,7 @@ async def test_every_page_the_bundle_draws_has_a_copy_and_a_matching_key(test_co
         if not _drawn_by_the_bundle(html):
             continue
         drawn.append(path)
-        root = _ROOT.search(html)
-        if root and root.group(1).strip() == "" or 'id="hm-site-footer"' in html:
-            # An empty slot is drawn in the browser, so it needs a kept copy.
-            assert snapshots.snapshot_source(path) is not None, path
+        assert snapshots.snapshot_source(path) is not None, path
         key = snapshots.page_key(html)
         assert key == snapshots.render_key(_runtime_config(html)), path
     # The pages Google reported, and the screener, are among them.
@@ -148,7 +145,9 @@ async def test_the_copy_is_put_in_the_page_only_when_its_key_matches(
     if matches:
         assert root.group(1) == "<h1>Everything you need</h1>"
     else:
-        assert root.group(1) == ""
+        assert "data-public-page-intro" in root.group(1)
+        assert "<h1>" in root.group(1)
+        assert "Everything you need" not in root.group(1)
 
 
 async def test_a_passport_wears_the_market_pages_header_and_footer(test_context, monkeypatch):

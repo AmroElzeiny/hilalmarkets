@@ -176,6 +176,17 @@ async def test_every_question_is_on_the_page_and_in_its_faq_data(test_context):
 # -- links ------------------------------------------------------------------------------
 
 
+@pytest.mark.parametrize("path", ["/markets", "/how-we-screen"])
+async def test_readers_can_open_named_published_examples_from_the_page_intro(test_context, path):
+    await _three_passports(test_context)
+    html = (await test_context["client"].get(path)).text
+    examples = html.split('aria-label="Example Evidence Passports">', 1)[1].split("</nav>", 1)[0]
+    assert _links(examples) == ["/passports/btc", "/passports/eth"]
+    assert "Bitcoin (BTC)" in examples and "Ethereum (ETH)" in examples
+    next_section = "How the screening works" if path == "/markets" else "Current published method"
+    assert html.index(examples) < html.index(next_section)
+
+
 async def test_the_page_links_to_how_we_screen_and_every_passport_the_sitemap_lists(
     test_context,
 ):

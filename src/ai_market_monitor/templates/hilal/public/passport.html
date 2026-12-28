@@ -101,7 +101,7 @@
       <div><small>Standard used</small><strong>{{ passport.assessment.methodology_name }} v{{ passport.assessment.methodology_version }}</strong></div>
       <div><small>Decision made</small><strong>{{ passport.decision_date|short_dt(tz) if passport.decision_date else 'Not recorded' }}</strong></div>
       <div><small>Published</small><strong>{{ passport.publication_date|short_dt(tz) if passport.publication_date else 'Not recorded' }}</strong></div>
-      <div><small>Evidence last checked</small><strong>{{ passport.last_verified_at|short_dt(tz) if passport.last_verified_at else passport.assessment.reviewed_at|short_dt(tz) }}</strong></div>
+      <div><small>Evidence last checked</small><strong>{{ passport.last_verified_at|short_dt(tz) if passport.last_verified_at else 'Not recorded' }}</strong></div>
       <div><small>Evidence expires</small><strong>{{ passport.evidence_expires_at|short_dt(tz) if passport.evidence_expires_at else 'Not recorded' }}</strong></div>
       <div><small>Next source check</small><strong>{{ passport.next_source_scan_at|short_dt(tz) if passport.next_source_scan_at else 'Not scheduled' }}</strong></div>
     </div>
@@ -164,6 +164,20 @@
       </ul>
     </div>
 
+    {% if passport_standards|length > 1 %}
+    <details class="t-more">
+      <summary>Compare the {{ passport_standards|length }} reviews of {{ passport_headline.name }}<span data-icon="chevron" data-icon-class="icon-sm" aria-hidden="true"></span></summary>
+      <div class="t-more-body">
+        <p>Each entry shows the result recorded at that review.</p>
+        {% for standard in passport_standards %}
+        <a class="t-read-next" href="{{ standard.href }}">
+          <strong>{{ standard.label }}</strong>
+          <span>Review date: {{ standard.reviewed_at|short_dt(tz) if standard.reviewed_at else 'Not recorded' }}</span>
+        </a>
+        {% endfor %}
+      </div>
+    </details>
+    {% endif %}
   </section>
 
   {# ── Use coverage ──────────────────────────────────────────────────────── #}

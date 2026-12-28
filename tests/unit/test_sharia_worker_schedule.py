@@ -1,25 +1,17 @@
 from ai_market_monitor.worker import _fetch_exchange_symbols, app
 
 
-def test_sharia_governance_worker_tasks_and_cadences_are_registered():
+def test_coin_research_and_review_have_no_automatic_schedule():
     schedule = app.conf.beat_schedule
-
-    # The tick is daily and the cadence is a week. They are deliberately different
-    # numbers: this task is also where a newly listed coin gets discovered and first
-    # researched, so tying its tick to the re-check cadence would have made a coin added
-    # on Tuesday wait for the next weekly firing before anything looked at it.
-    assert schedule["process-sharia-authority-imports"] == {
-        "task": "ai_market_monitor.process_sharia_authority_imports",
-        "schedule": 24 * 60 * 60,
-        # A late copy is dropped; the next send does the work. See `_expire_repeats`.
-        "options": {"expires": float(24 * 60 * 60)},
+    unscheduled = {
+        "ai_market_monitor.process_sharia_authority_imports",
+        "ai_market_monitor.resolve_official_sources",
+        "ai_market_monitor.send_sharia_review_reminders",
+        "ai_market_monitor.monitor_published_sharia_sources",
+        "ai_market_monitor.research_unscreened_coins",
+        "ai_market_monitor.screen_researched_coins",
     }
-    assert schedule["send-sharia-review-reminders-hourly"] == {
-        "task": "ai_market_monitor.send_sharia_review_reminders",
-        "schedule": 60 * 60,
-        # A late copy is dropped; the next send does the work. See `_expire_repeats`.
-        "options": {"expires": float(60 * 60)},
-    }
+    assert not unscheduled.intersection(entry["task"] for entry in schedule.values())
     assert schedule["retry-sharia-admin-telegram-every-minute"] == {
         "task": "ai_market_monitor.retry_sharia_admin_telegram",
         "schedule": 60,
@@ -31,12 +23,6 @@ def test_sharia_governance_worker_tasks_and_cadences_are_registered():
         "schedule": 60,
         # A late copy is dropped; the next send does the work. See `_expire_repeats`.
         "options": {"expires": float(60)},
-    }
-    assert schedule["monitor-published-sharia-sources"] == {
-        "task": "ai_market_monitor.monitor_published_sharia_sources",
-        "schedule": 24 * 60 * 60,
-        # A late copy is dropped; the next send does the work. See `_expire_repeats`.
-        "options": {"expires": float(24 * 60 * 60)},
     }
 
 

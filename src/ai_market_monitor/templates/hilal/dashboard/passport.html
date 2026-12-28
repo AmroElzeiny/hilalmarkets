@@ -33,7 +33,7 @@
     <div><small>Methodology</small><strong>{{ passport.assessment.methodology_name }} v{{ passport.assessment.methodology_version }}</strong></div>
     <div><small>Decision</small><strong>{{ passport.decision_date|short_dt(user.timezone) if passport.decision_date else 'Not recorded' }}</strong></div>
     <div><small>Published</small><strong>{{ passport.publication_date|short_dt(user.timezone) if passport.publication_date else 'Not recorded' }}</strong></div>
-    <div><small>Last verified</small><strong>{{ passport.last_verified_at|short_dt(user.timezone) if passport.last_verified_at else passport.assessment.reviewed_at|short_dt(user.timezone) }}</strong></div>
+    <div><small>Last verified</small><strong>{{ passport.last_verified_at|short_dt(user.timezone) if passport.last_verified_at else 'Not recorded' }}</strong></div>
     <div><small>Evidence expires</small><strong>{{ passport.evidence_expires_at|short_dt(user.timezone) if passport.evidence_expires_at else 'Not recorded' }}</strong></div>
     <div><small>Next source scan</small><strong>{{ passport.next_source_scan_at|short_dt(user.timezone) if passport.next_source_scan_at else 'Not scheduled' }}</strong></div>
     <div><small>Source monitoring</small><strong>{% if passport.source_scan_frequency_hours %}{{ passport.source_scan_frequency_hours }} hour cadence{% else %}Not configured{% endif %}</strong></div>
