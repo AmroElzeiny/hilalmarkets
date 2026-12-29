@@ -1,4 +1,5 @@
-import json, sys
+import json
+import sys
 from pathlib import Path
 
 if len(sys.argv) != 3:
@@ -11,7 +12,7 @@ try:
     schema = json.loads(schema_path.read_text(encoding="utf-8-sig"))
 except Exception as e:
     print(f"invalid json: {e}", file=sys.stderr)
-    raise SystemExit(3)
+    raise SystemExit(3) from e
 
 errors = []
 for key in schema.get("required", []):
@@ -35,7 +36,8 @@ else:
             continue
         rid = r.get("id")
         st = r.get("status")
-        if not rid: errors.append(f"requirements[{i}] missing id")
+        if not rid:
+            errors.append(f"requirements[{i}] missing id")
         if st not in {"PASS","BLOCKED","ESCALATED"}:
             errors.append(f"requirements[{i}] invalid status")
         ids.append(rid)

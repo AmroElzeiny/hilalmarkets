@@ -33,7 +33,9 @@
   <meta property="og:locale" content="en_US">
   <meta property="og:title" content="{{ social_title }}">
   <meta property="og:description" content="{{ social_description }}">
-  <meta property="og:type" content="website">
+  <meta property="og:type" content="{{ 'article' if blog_article else 'website' }}">
+  {% if blog_article %}<meta property="article:published_time" content="{{ blog_article.first_live.isoformat() }}">
+  <meta property="article:modified_time" content="{{ blog_article.modified.isoformat() }}">{% endif %}
   <meta property="og:url" content="{{ canonical_url }}">
   <meta property="og:image" content="{{ og_image_url }}">
   <meta property="og:image:secure_url" content="{{ og_image_url }}">

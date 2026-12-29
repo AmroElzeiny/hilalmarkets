@@ -79,6 +79,7 @@ const FALLBACK_FOOTER_GROUPS = [
       { label: 'Features', href: '/features' },
       { label: 'How it works', href: '/how-it-works' },
       { label: 'Markets', href: '/markets' },
+      { label: 'Blog', href: '/blog' },
       { label: 'Hilal Methodology', href: '/hilal-methodology' },
     ],
   },
@@ -180,14 +181,16 @@ export function SiteNav() {
   }, [])
 
   const markets = marketHref()
+  const blog = window.HilalMarketsRuntimeConfig?.chrome?.blogHref || '/blog'
   const links = [
     { label: 'How it works', href: '/how-it-works' },
     { label: 'Features', href: '/features' },
     ...(markets ? [{ label: 'Markets', href: markets }] : []),
+    { label: 'Blog', href: blog },
     { label: 'Pricing', href: path === '/' ? '#pricing' : homeHref('#pricing') },
     { label: 'FAQ', href: path === '/' ? '#faq' : homeHref('#faq') },
   ]
-  const current = (href: string) => href === path
+  const current = (href: string) => href === path || (href === blog && /^\/blog(?:\/|$)/.test(path))
 
   return (
     <header className={`hm-header ${scrolled ? 'is-scrolled' : ''}`} data-menu-open={menuOpen}>

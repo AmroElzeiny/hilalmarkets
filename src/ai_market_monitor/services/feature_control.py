@@ -41,6 +41,25 @@ import structlog
 
 logger = structlog.get_logger(__name__)
 
+# Retain the registered task names so messages already in Redis are acknowledged
+# without starting research, creating cases, or delivering review reminders.
+STOPPED_COIN_TASKS = frozenset({
+    "ai_market_monitor.send_compliance_digests",
+    "ai_market_monitor.process_sc_malaysia_imports",
+    "ai_market_monitor.process_sharia_authority_imports",
+    "ai_market_monitor.resolve_official_sources",
+    "ai_market_monitor.recheck_official_sources_for_open_cases",
+    "ai_market_monitor.send_sharia_review_reminders",
+    "ai_market_monitor.retry_sharia_admin_telegram",
+    "ai_market_monitor.monitor_published_sharia_sources",
+    "ai_market_monitor.research_unscreened_coins",
+    "ai_market_monitor.screen_researched_coins",
+})
+
+
+def stopped_coin_automation() -> dict[str, str | bool]:
+    return {"status": "disabled", "disabled": True, "reason": "coin_automation_stopped"}
+
 
 class Feature(StrEnum):
     """Every independently controllable surface.
@@ -58,6 +77,11 @@ class Feature(StrEnum):
     LANGUAGE_NON_ENGLISH = "language_non_english"
     MODEL_ROUTE = "model_route"
     PROMPT_SCHEMA_VERSION = "prompt_schema_version"
+    EDITORIAL_AI = "editorial_ai"
+    EDITORIAL_PUBLICATION = "editorial_publication"
+    EDITORIAL_SCHEDULING = "editorial_scheduling"
+    EDITORIAL_NOTIFICATIONS = "editorial_notifications"
+    EDITORIAL_SOCIAL = "editorial_social"
 
 
 #: Features that must survive every AI, provider and budget failure. A flag config that
@@ -322,6 +346,12 @@ def rollout_config_from_settings(settings: Any) -> RolloutConfig:
             percentage=0,
             variant=str(getattr(settings, "openai_model", "") or ""),
         ),
+        # The editorial policy row must also enable each operation.
+        Feature.EDITORIAL_AI: rule(Feature.EDITORIAL_AI, True),
+        Feature.EDITORIAL_PUBLICATION: rule(Feature.EDITORIAL_PUBLICATION, True),
+        Feature.EDITORIAL_SCHEDULING: rule(Feature.EDITORIAL_SCHEDULING, True),
+        Feature.EDITORIAL_NOTIFICATIONS: rule(Feature.EDITORIAL_NOTIFICATIONS, True),
+        Feature.EDITORIAL_SOCIAL: rule(Feature.EDITORIAL_SOCIAL, True),
         Feature.PROMPT_SCHEMA_VERSION: FeatureRule(
             Feature.PROMPT_SCHEMA_VERSION,
             default_enabled=True,

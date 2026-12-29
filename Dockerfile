@@ -83,9 +83,12 @@ FROM base AS runtime
 # and what a running browser may spend is bounded in `sharia_page_render.py` — one browser
 # per sweep, one page at a time, no images, and a hard page budget.
 ENV PLAYWRIGHT_BROWSERS_PATH=/opt/ms-playwright
-RUN python -m playwright install --with-deps chromium \
-    && chmod -R a+rX /opt/ms-playwright \
-    && rm -rf /var/lib/apt/lists/*
+ARG INSTALL_CHROMIUM=true
+RUN if [ "$INSTALL_CHROMIUM" = "true" ]; then \
+      python -m playwright install --with-deps chromium \
+      && chmod -R a+rX /opt/ms-playwright \
+      && rm -rf /var/lib/apt/lists/*; \
+    fi
 
 # The same way docker-compose.prod.yml starts it: several workers, each retired after a
 # bounded number of requests. This is the image's own default, so running it without a

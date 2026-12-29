@@ -425,3 +425,4 @@ __all__ = [
     "WaitlistSheetDelivery",
     "WaitlistSignup",
 ]
+from ai_market_monitor.editorial import schema as editorial_schema  # noqa: E402,F401

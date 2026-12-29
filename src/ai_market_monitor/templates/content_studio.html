@@ -1,0 +1,153 @@
+{% macro fields() %}
+<input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+{% if item %}
+<input type="hidden" name="article" value="{{ item.id }}">
+<input type="hidden" name="idea" value="{{ item.idea }}">
+<input type="hidden" name="draft" value="{{ item.draft or 0 }}">
+{% endif %}
+{% endmacro %}
+{% macro button(value,label) %}<button class="brain-action-button" name="op" value="{{ value }}">{{ label }}</button>{% endmacro %}
+{% macro editor(op,label,data) %}
+<form method="post" class="brain-decision-panel">{{ fields() }}
+<label>{{ label }}<textarea name="payload" rows="14" required>{{ data|tojson(indent=2) }}</textarea></label>
+{{ button(op,label) }}</form>
+{% endmacro %}
+<section class="brain-section">
+{% if item %}
+<a class="brain-secondary-button" href="{{ path }}">All articles</a>
+<article class="brain-panel">
+<h2>{{ idea.headline }}</h2><p>{{ item.state }} · Idea {{ item.idea }} · {{ idea.priority }} points</p>
+{% for key,value in idea.items() %}
+{% if key!='score' %}<p><strong>{{ key|replace('_',' ')|capitalize }}</strong> {{ value }}</p>{% endif %}
+{% endfor %}
+{% for key,value in idea.score.items() %}<p>{{ key }} {{ value if value is not none else 'Unknown' }}</p>{% endfor %}
+<form method="post">{{ fields() }}
+{% if item.state in ['proposed','deferred'] %}{{ button('approve','Approve idea') }}{% endif %}
+{% if item.state=='proposed' %}{{ button('deferred','Defer') }}{% endif %}
+{% if item.state in ['approved','blocked','update'] %}{{ button('research','Prepare research') }}{% endif %}
+{% if item.state=='writing' and config.ai %}{{ button('writer','Write article') }}{% endif %}
+{% if item.state=='published' and config.social and not social %}{{ button('social','Prepare social drafts') }}{% endif %}
+{% if item.state=='published' %}{{ button('update','Request an update') }}{% endif %}
+{{ button('rejected','Reject') }}{{ button('archived','Archive and withdraw') }}
+</form>
+{% if item.state in ['proposed','deferred','rejected','update','published'] %}
+<details><summary>Edit idea and submit for approval</summary>{{ editor('idea','Save idea',idea) }}</details>
+{% endif %}
+{% if config.flow and config.ai and item.state in ['proposed','deferred','rejected','approved','writing','review','ready','blocked','scheduled','update','published'] %}
+<form method="post" class="brain-decision-panel">{{ fields() }}
+<label>Idea instruction in English or Egyptian Arabic<textarea name="payload" maxlength="2000"></textarea></label>
+{{ button('idea_revision','Regenerate or edit idea') }}
+</form>
+{% endif %}
+</article>
+{% if social %}<details class="brain-panel"><summary>Private social drafts</summary>
+{% for platform,copy in social.data.items() %}<h3>{{ platform }}</h3><p>{{ copy if copy is string else copy|join(' · ') }}</p>{% endfor %}
+</details>{% endif %}
+{% if current %}
+<article class="brain-panel">
+<h2>Review version {{ current.version }}</h2>
+<details><summary>Blind comparison of imported drafts</summary>
+{% for brief in briefs[current.data.idea.category] %}<p>{{ brief }}</p>{% endfor %}
+{% if evaluation %}
+{% for entry in evaluation.data.entries %}
+<h3>Candidate {{ loop.index }} {% if evaluation.state=="rated" %}{{ entry.model }}{% endif %}</h3>
+{% if entry.draft %}<p>{{ entry.draft.title }} · {{ entry.draft.summary }}</p>
+{% for paragraph in entry.draft.paragraphs %}<p>{{ paragraph.text }} · {{ paragraph.citations }}</p>{% endfor %}{% endif %}
+{% if entry.rating.disqualified %}<p>Disqualified</p>{% elif entry.score is defined %}<p>{{ entry.score }} points · {{ entry.rating.editing_seconds }} seconds</p>{% endif %}
+{% endfor %}
+{% if evaluation.state=="blind" %}
+<p>Maximum points for factual accuracy 30, writing 20, originality 20, brand 15, readability 10 and editing effort 5.</p>
+{% set rating=dict(factual=0,writing=0,originality=0,brand=0,readability=0,effort=0,editing_seconds=0,disqualified=false) %}
+{{ editor("rate","Submit ratings and reveal models",[rating,rating,rating]) }}
+{% endif %}
+{% else %}
+<p>Import three drafts written against this revision’s evidence. Each entry uses the same fields as the manual editor.</p>
+{{ editor("compare","Start blind comparison",{"glm-5.3":{},"minimax-m3":{},"kimi-k3.1-pro":{}}) }}
+{% endif %}
+</details>
+<a class="brain-secondary-button" href="{{ path }}/preview/{{ item.id }}/{{ current.version }}">Open private preview</a>
+{% if current.data.review %}{% for issue in current.data.review.findings %}<p>{{ issue.severity }} · {{ issue.sentence }} · {{ issue.evidence }} · {{ issue.explanation }} · {{ issue.correction }}</p>{% else %}<p>Independent review passed.</p>{% endfor %}{% endif %}
+{% if item.state=='ready' and config.publication %}
+<form method="post" class="brain-user-filters">{{ fields() }}
+<label>Slug<input name="slug" value="{{ item.slug or '' }}"></label>
+<label>Schedule with UTC offset<input name="due" placeholder="2027-01-15T11:00:00+02:00"></label>
+{{ button('publish','Approve and publish now') }}{% if config.scheduling %}{{ button('schedule','Approve and schedule') }}{% endif %}
+</form>
+{% endif %}
+{% if item.due %}<p>Scheduled for {{ item.due }} UTC</p>{% endif %}
+{% if item.state in ['writing','review','ready','scheduled','published','update','blocked'] %}
+<details><summary>Edit manually</summary>{{ editor('save','Save draft',current.data.draft) }}</details>
+{% if config.flow and config.ai %}
+<form method="post" class="brain-decision-panel">{{ fields() }}
+<label>Revision instructions in English or Egyptian Arabic<textarea name="payload" maxlength="2000"></textarea></label>
+<label>Paragraph number (optional)<input type="number" min="1" name="index"></label>
+{{ button('revision','Request AI revision') }}{{ button('writer','Regenerate article') }}{{ button('critic','Run independent review') }}
+</form>
+{% endif %}
+{% endif %}
+<details open><summary>Revision comparison</summary>
+{% for line in diff %}<p class="break-words">{% if line.startswith('+') %}<ins>{{ line }}</ins>{% elif line.startswith('-') %}<del>{{ line }}</del>{% else %}{{ line }}{% endif %}</p>{% endfor %}
+{% for r in revisions %}<form method="post">{{ fields() }}
+<input type="hidden" name="restore" value="{{ r.version }}">
+<a href="{{ path }}/preview/{{ item.id }}/{{ r.version }}">Version {{ r.version }} · {{ r.created }}</a>
+{% if r.idea==item.idea and r.version!=current.version %}{{ button('restore','Restore for review') }}{% endif %}
+</form>{% endfor %}
+</details></article>
+{% endif %}
+{% else %}
+<article class="brain-panel"><h2>Editorial flow</h2>
+<p>Current state {{ 'On' if config.flow else 'Off' }}. AI {{ 'on' if config.ai else 'off' }}, scheduling {{ 'on' if config.scheduling else 'off' }}, publication {{ 'on' if config.publication else 'off' }}.</p>
+<p>Idea discovery {% if config.discovery_interval_hours %}every {{ config.discovery_interval_hours }} hours from 07:00 Cairo{% else %}at 07:00, 13:00 and 18:00 Cairo{% endif %}.</p>
+<form method="post" class="brain-user-filters">{{ fields() }}
+<input type="hidden" name="payload" value="{{ 'off' if config.flow else 'on' }}">
+{{ button('toggle_flow','Turn off' if config.flow else 'Turn on') }}
+</form>
+<form method="post" class="brain-user-filters">{{ fields() }}
+<label>Idea generation interval<select name="payload">
+<option value="0" {% if not config.discovery_interval_hours %}selected{% endif %}>Default times</option>
+{% for hour in [4,6,8,12,24] %}<option value="{{ hour }}" {% if config.discovery_interval_hours==hour %}selected{% endif %}>Every {{ hour }} hours</option>{% endfor %}
+</select></label>{{ button('discovery_interval','Save interval') }}
+</form></article>
+<form class="brain-user-filters" method="get">
+<label>Search<input name="q" value="{{ q }}"></label>
+<label>Status<select name="state"><option value="">All</option>{% for key in ['proposed','approved','writing','review','ready','scheduled','published','blocked','update','deferred','rejected','archived'] %}<option {% if state==key %}selected{% endif %}>{{ key }}</option>{% endfor %}</select></label>
+<button class="brain-action-button">Filter</button></form>
+<article class="brain-panel"><h2>Editorial inbox</h2>
+<form method="post">{{ fields() }}
+{% for row in rows %}
+<p>{% if row.state in ['proposed','deferred'] %}<input type="checkbox" aria-label="Select {{ row.data.headline }}" name="selection" value="{{ row.id }}:{{ row.idea }}">{% endif %}
+<a href="{{ path }}?article={{ row.id }}">{{ row.data.headline }}</a>
+<span class="brain-status neutral">{{ row.state }}</span> {{ row.data.priority }} points
+{% if row.due %} · {{ row.due }} UTC{% endif %}
+{% if row.slug %} · {{ visits.get('/blog/'+row.slug,0) }} recorded visits{% endif %}</p>
+{% else %}<p>No matching articles.</p>{% endfor %}
+{{ button('bulk','Approve selected ideas') }}
+</form></article>
+<details class="brain-panel"><summary>Source library</summary>
+<form method="post">{{ fields() }}{{ button('discover','Refresh Evidence Passports') }}</form>
+{% for source in sources %}<p>{{ source.id }} · {{ source.data.publisher }} · {{ source.url }}</p>{% endfor %}
+{{ editor('source','Register source',dict(url='',publisher='',published='',expires='',excerpt='',disputed=false)) }}
+</details>
+<details class="brain-panel"><summary>New idea</summary>
+{{ editor('idea','Submit idea',dict(headline='',category='education',question='',angles=['',''],angle='',contribution='',reason='',overlooked='',comparison='',counterargument='',invalidation='',keyword='',sources=[],missing='',visual='',risk='',words=1100,urgent=false,featured=false)) }}
+</details>
+<details class="brain-panel"><summary>Model settings and editorial preferences</summary>{{ editor('settings','Save settings',config) }}</details>
+{% endif %}
+{% if not evaluation or evaluation.state!="blind" %}
+<details class="brain-panel"><summary>Subscription usage</summary>
+<form method="post">{{ fields() }}{{ button("go_usage","Check OpenCode Go allowance") }}</form>
+{% for event in events if event.event=="Go usage" %}<p>{{ event.created }} · {{ event.data.meters }} · {{ event.data.models|join(", ") }}</p>{% endfor %}
+{% if budget %}
+<p>Editorial usage {{ budget.used }}% of the monthly account capacity. Remaining editorial allocation {{ budget.remaining }}%. Reset {{ budget.reset }} UTC.</p>
+{% if budget.days is not none %}<p>Estimated days to exhaustion at the recorded rate {{ budget.days }}</p>{% endif %}
+{% if budget.unresolved %}<p>Unsettled calls {{ budget.unresolved }}</p>{% endif %}
+{% for window,meter in budget.meters.items() %}<p>{{ window }} · {{ meter.percent }}% used · Reset {{ meter.resetsAt }}</p>{% endfor %}
+{% endif %}
+{% for u in usage %}<p>{{ u.model }} · {{ u.stage }} · {{ u.state }} · {{ u.actual if u.actual is not none else u.reserved }} millionths · {{ u.reset }} UTC</p>
+{% else %}<p>No recorded consumption. Account usage unavailable.</p>{% endfor %}
+</details>
+{% endif %}
+<details class="brain-panel"><summary>Editorial log</summary>
+{% for event in events %}<p>{{ event.created }} · {{ event.event }} · {{ event.actor or 'Worker' }} {{ event.data.reason or '' }}</p>{% endfor %}
+</details>
+</section>

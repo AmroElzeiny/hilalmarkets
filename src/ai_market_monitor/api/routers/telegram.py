@@ -127,13 +127,36 @@ async def process_telegram_update(
                 market_data_provider=provider,
             )
             processing = _processing_outbound(update)
-            if processing is not None:
+            incoming_message = _parse_message(update)
+            if incoming_message is not None:
+                from ai_market_monitor.editorial import telegram as editorial_telegram
+
+                editorial_message = incoming_message.text.strip().startswith(
+                    "/editorial"
+                ) or await editorial_telegram.has_pending_prompt(
+                    session, incoming_message.chat_id, incoming_message.telegram_user_id,
+                    settings=settings,
+                )
+            else:
+                editorial_message = False
+            if processing is not None and not editorial_message:
                 with suppress(TelegramDeliveryError):
                     await adapter.deliver(processing)
             callback = _parse_callback(update)
             if callback is not None:
                 callback_query_id = callback.callback_query_id
-                outbound = await service.handle_callback(callback)
+                if callback.data.startswith("ed:"):
+                    from ai_market_monitor.editorial import telegram as editorial_telegram
+
+                    try:
+                        async with session.begin_nested():
+                            outbound = await editorial_telegram.handle_callback(
+                                session, settings, callback
+                            )
+                    except (ValueError, KeyError) as exc:
+                        outbound = editorial_telegram.reply(callback.chat_id, str(exc))
+                else:
+                    outbound = await service.handle_callback(callback)
             else:
                 message = _parse_message(update)
                 if message is None:
@@ -141,7 +164,22 @@ async def process_telegram_update(
                     receipt.processed_at = datetime.now(UTC)
                     await session.commit()
                     return {"ok": True, "ignored": True}
-                outbound = await service.handle_message(message)
+                from ai_market_monitor.editorial import telegram as editorial_telegram
+
+                if message.text.strip().startswith(
+                    "/editorial"
+                ) or await editorial_telegram.has_pending_prompt(
+                    session, message.chat_id, message.telegram_user_id, settings=settings
+                ):
+                    try:
+                        async with session.begin_nested():
+                            outbound = await editorial_telegram.handle_message(
+                                session, settings, message
+                            )
+                    except (ValueError, KeyError) as exc:
+                        outbound = editorial_telegram.reply(message.chat_id, str(exc))
+                else:
+                    outbound = await service.handle_message(message)
             receipt.response_payload = _outbound_to_dict(outbound)
             receipt.status = "ready"
             await session.commit()

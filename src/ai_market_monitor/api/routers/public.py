@@ -383,7 +383,11 @@ def _public_context(
                 {
                     "label": group.label,
                     "items": [
-                        {"label": item.label, "href": request.url_for(item.endpoint).path}
+                        {
+                            "label": item.label,
+                            "href": site_link(settings, "/blog") if item.page == "blog"
+                            else request.url_for(item.endpoint).path,
+                        }
                         for item in group.items
                     ],
                 }
@@ -401,6 +405,7 @@ def _public_context(
             # The home page, absolute when the product has its own hostname: the React
             # logo and its `#pricing` / `#faq` links are built from it.
             "homeHref": site_link(settings, "/"),
+            "blogHref": site_link(settings, "/blog"),
             "cookieSettingsHref": COOKIE_SETTINGS_PATH,
             "primaryCtaLabel": settings.stage_exposure.primary_cta_label,
             # The React header's "Markets" link, or null while the stage hides the page.
@@ -1335,6 +1340,8 @@ async def sitemap(
         # Passports are hidden with the Market page, and shown with it.
         coins = await public_passport_assets(session, settings)
         paths.extend(passport_path(asset) for asset in coins)
+    from ai_market_monitor.editorial.public import blog_paths
+    paths.extend(await blog_paths(session, settings))
     locations = "".join(
         f"<url><loc>{xml_escape(_absolute_url(settings, path))}</loc></url>" for path in paths
     )
@@ -1452,3 +1459,5 @@ async def deep_health(
         "environment": settings.app_env,
         "checks": checks,
     }
+
+from ai_market_monitor.editorial import public as editorial_public  # noqa: E402,F401

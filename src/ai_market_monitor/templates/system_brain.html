@@ -53,6 +53,7 @@
     <nav>
       <a class="{{ 'active' if section == 'overview' else '' }}" href="/dashboard/system-brain"><i data-icon="bell"></i><span>Inbox</span></a>
       <a class="{{ 'active' if section in ['cases','initial-reviews','change-reviews','user-reports','review-detail'] else '' }}" href="/dashboard/system-brain/cases"><i data-icon="compliance"></i><span>Cases</span></a>
+      <a class="{{ 'active' if section == 'content-studio' else '' }}" href="/dashboard/system-brain/content-studio"><i data-icon="book"></i><span>Content Studio</span></a>
       <a class="{{ 'active' if section == 'stats' else '' }}" href="/dashboard/system-brain/stats"><i data-icon="chart"></i><span>Stats</span></a>
       <a class="{{ 'active' if section == 'operations' else '' }}" href="/dashboard/system-brain/operations"><i data-icon="activity"></i><span>Operations</span></a>
       <a class="{{ 'active' if section == 'governance' else '' }}" href="/dashboard/system-brain/governance"><i data-icon="methodology"></i><span>Governance</span></a>
@@ -72,7 +73,9 @@
     <header class="brain-topbar">
       <div>
         <h1>
-          {% if section == 'overview' %}System Brain
+          {% if section == 'content-studio' %}
+      {% include 'content_studio.html' %}
+    {% elif section == 'overview' %}System Brain
           {% elif section == 'review-detail' %}Review case
           {% elif section == 'affiliate' %}Affiliate
           {% elif section == 'payments' %}Payments

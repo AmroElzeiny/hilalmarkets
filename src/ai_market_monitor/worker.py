@@ -12,6 +12,7 @@ from celery.signals import task_postrun
 from ai_market_monitor.core.config import get_settings
 from ai_market_monitor.core.logging import configure_logging
 from ai_market_monitor.core.startup import validate_runtime_configuration
+from ai_market_monitor.services.feature_control import stopped_coin_automation
 
 if TYPE_CHECKING:
     from ai_market_monitor.services.interfaces import MarketDataProvider
@@ -70,6 +71,7 @@ app.conf.update(
     worker_redirect_stdouts_level="INFO",
     task_time_limit=TASK_HARD_TIME_LIMIT_SECONDS,
     beat_schedule={
+        "editorial-tick": {"task": "ai_market_monitor.editorial_tick", "schedule": 60},
         "evaluate-due-trial-cycles-every-hour": {
             "task": "ai_market_monitor.evaluate_due_trial_cycles",
             "schedule": 60 * 60,
@@ -175,14 +177,6 @@ app.conf.update(
         "process-capability-extensions-every-thirty-seconds": {
             "task": "ai_market_monitor.process_capability_extensions",
             "schedule": 30,
-        },
-        "send-compliance-digests-every-hour": {
-            "task": "ai_market_monitor.send_compliance_digests",
-            "schedule": 60 * 60,
-        },
-        "retry-sharia-admin-telegram-every-minute": {
-            "task": "ai_market_monitor.retry_sharia_admin_telegram",
-            "schedule": 60,
         },
         # Does Creem charge what the website shows? Card checkout sends Creem a product id
         # and Creem charges its own price for it; when the two differ, the customer pays
@@ -550,32 +544,32 @@ def process_capability_extensions() -> dict:
 
 @app.task(name="ai_market_monitor.send_compliance_digests")
 def send_compliance_digests() -> dict:
-    return _run_async_task(_send_compliance_digests())
+    return stopped_coin_automation()
 
 
 @app.task(name="ai_market_monitor.process_sc_malaysia_imports")
 def process_sc_malaysia_imports() -> dict:
-    return _run_async_task(_process_sharia_authority_imports())
+    return stopped_coin_automation()
 
 
 @app.task(name="ai_market_monitor.process_sharia_authority_imports")
 def process_sharia_authority_imports() -> dict:
-    return _run_async_task(_process_sharia_authority_imports())
+    return stopped_coin_automation()
 
 
 @app.task(name="ai_market_monitor.resolve_official_sources")
 def resolve_official_sources() -> dict:
-    return _run_async_task(_resolve_official_sources())
+    return stopped_coin_automation()
 
 
 @app.task(name="ai_market_monitor.recheck_official_sources_for_open_cases")
 def recheck_official_sources_for_open_cases(asset_ids: list[str] | None = None) -> dict:
-    return _run_async_task(_recheck_official_sources_for_open_cases(asset_ids))
+    return stopped_coin_automation()
 
 
 @app.task(name="ai_market_monitor.send_sharia_review_reminders")
 def send_sharia_review_reminders() -> dict:
-    return _run_async_task(_send_sharia_review_reminders())
+    return stopped_coin_automation()
 
 
 @app.task(name="ai_market_monitor.retry_payment_emails")
@@ -610,22 +604,22 @@ def expire_ended_paid_access() -> dict:
 
 @app.task(name="ai_market_monitor.retry_sharia_admin_telegram")
 def retry_sharia_admin_telegram() -> dict:
-    return _run_async_task(_retry_sharia_admin_telegram())
+    return stopped_coin_automation()
 
 
 @app.task(name="ai_market_monitor.monitor_published_sharia_sources")
 def monitor_published_sharia_sources() -> dict:
-    return _run_async_task(_monitor_published_sharia_sources())
+    return stopped_coin_automation()
 
 
 @app.task(name="ai_market_monitor.research_unscreened_coins")
 def research_unscreened_coins() -> dict:
-    return _run_async_task(_research_unscreened_coins())
+    return stopped_coin_automation()
 
 
 @app.task(name="ai_market_monitor.screen_researched_coins")
 def screen_researched_coins() -> dict:
-    return _run_async_task(_screen_researched_coins())
+    return stopped_coin_automation()
 
 
 @app.task(name="ai_market_monitor.refresh_market_numbers")
@@ -2255,3 +2249,10 @@ async def _cleanup_setup_observability() -> dict:
         result = await SetupObservabilityService(session, settings).cleanup()
         await session.commit()
         return result
+
+@app.task(name="ai_market_monitor.editorial_tick")
+def editorial_tick():
+    from ai_market_monitor.core.database import SessionFactory
+    from ai_market_monitor.editorial.jobs import tick
+
+    return _run_async_task(tick(SessionFactory, settings))
