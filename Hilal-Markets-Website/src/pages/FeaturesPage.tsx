@@ -346,6 +346,7 @@ export default function FeaturesPage() {
         {/* ---- The grid --------------------------------------------------- */}
         <section className="hm-section hm-section--tight">
           <div className="hm-shell">
+            <h2 className="sr-only">Explore the features</h2>
             <Reveal>
               <div className="hm-filters" role="group" aria-label="Show features by what you want to do">
                 {GROUPS.map((item) => (
@@ -381,6 +382,7 @@ export default function FeaturesPage() {
         {/* ---- The promise ------------------------------------------------ */}
         <section className="hm-section hm-section--tint">
           <div className="hm-shell">
+            <h2 className="sr-only">How your rules and screening work</h2>
             <div className="hm-trio">
               {[
                 {

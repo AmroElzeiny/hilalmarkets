@@ -47,7 +47,7 @@
         <nav aria-label="{{ group.label }}">
           <h2>{{ group.label }}</h2>
           <ul>
-            {% for item in group.items %}<li><a href="{{ url_for(item.endpoint) }}">{{ item.label }}</a></li>{% endfor %}
+            {% for item in group.items %}<li><a href="{{ site_link(settings, "/blog") if item.page == "blog" else url_for(item.endpoint) }}">{{ item.label }}</a></li>{% endfor %}
             {#- A real link, with a real address, like every other line in this menu.
 
                 It was a `<button>`, on the reasoning that it only reopens a panel and

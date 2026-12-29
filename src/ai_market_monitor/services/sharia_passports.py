@@ -267,10 +267,14 @@ class ShariaPassportReadService:
             identity=passport.identity,
             assessment=passport.assessment,
             primary_wording=(
-                f"Screened as {passport.assessment.status_label} under "
-                f"{passport.assessment.methodology_name}, version "
-                f"{passport.assessment.methodology_version}, reviewed "
-                f"{passport.assessment.reviewed_at.date().isoformat()}."
+                passport.notice
+                if passport.assessment.safety_hold
+                else (
+                    f"Screened as {passport.assessment.status_label} under "
+                    f"{passport.assessment.methodology_name}, version "
+                    f"{passport.assessment.methodology_version}, reviewed "
+                    f"{passport.assessment.reviewed_at.date().isoformat()}."
+                )
             ),
             main_reasons=passport.main_reasons[:4],
             main_qualification=passport.main_qualification,
@@ -725,7 +729,7 @@ class ShariaPassportReadService:
             if publication is None or publication.is_active
             else None
         )
-        base.last_verified_at = last_verified or base.assessment.reviewed_at
+        base.last_verified_at = last_verified
         base.decision_date = (
             _parse_datetime(official.get("decision_date"))
             or (decision.created_at if decision else base.assessment.reviewed_at)
@@ -956,9 +960,7 @@ class ShariaPassportReadService:
                     status=status,
                     reason=reason,
                     supporting_reference=supporting_reference,
-                    last_verified_at=(
-                        row_verified_at or verified_at or base.assessment.reviewed_at
-                    ),
+                    last_verified_at=row_verified_at or verified_at,
                     source_ids=source_ids,
                     criterion_ids=criterion_ids,
                     scope=scope,
@@ -992,7 +994,7 @@ class ShariaPassportReadService:
                     ai_factual_summary=item.get("ai_factual_summary"),
                     known_gaps=[str(value) for value in item.get("known_gaps", [])],
                     contradictions=[str(value) for value in item.get("contradictions", [])],
-                    verified_at=verified_at or base.assessment.reviewed_at,
+                    verified_at=_parse_datetime(item.get("verified_at")) or verified_at,
                 )
             )
         return rows
@@ -1184,10 +1186,13 @@ def _freshness(
     if status == ShariaAssetStatus.UNDER_REVIEW:
         return "under_review"
     now = datetime.now(UTC)
-    deadline = next_review_at or valid_until
+    deadlines = [
+        value if value.tzinfo else value.replace(tzinfo=UTC)
+        for value in (next_review_at, valid_until) if value is not None
+    ]
+    deadline = min(deadlines, default=None)
     if deadline is None:
         return "current"
-    deadline = deadline if deadline.tzinfo else deadline.replace(tzinfo=UTC)
     if deadline < now:
         return "stale"
     if (deadline - now).total_seconds() <= 7 * 86400:

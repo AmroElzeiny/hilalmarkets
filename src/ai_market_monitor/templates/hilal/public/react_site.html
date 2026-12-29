@@ -33,7 +33,9 @@
   <meta property="og:locale" content="en_US">
   <meta property="og:title" content="{{ social_title }}">
   <meta property="og:description" content="{{ social_description }}">
-  <meta property="og:type" content="website">
+  <meta property="og:type" content="{{ 'article' if blog_article else 'website' }}">
+  {% if blog_article %}<meta property="article:published_time" content="{{ blog_article.first_live.isoformat() }}">
+  <meta property="article:modified_time" content="{{ blog_article.modified.isoformat() }}">{% endif %}
   <meta property="og:url" content="{{ canonical_url }}">
   <meta property="og:image" content="{{ og_image_url }}">
   <meta property="og:image:secure_url" content="{{ og_image_url }}">
@@ -53,7 +55,7 @@
   <link rel="stylesheet" href="{{ url_for('static', path='/hilalmarkets-cookie.css') }}?v=20261008-open-list">
   <link rel="stylesheet" href="{{ url_for('static', path='/hilalmarkets.css') }}?v=20261008-open-list">
   <link rel="stylesheet" href="{{ url_for('static', path='/hilalmarkets-public.css') }}?v=20261008-open-list">
-  <link rel="stylesheet" href="{{ url_for('static', path='/landing/assets/landing.css') }}?v=20261008-open-list">
+  <link rel="stylesheet" href="{{ url_for('static', path='/landing/assets/landing.css') }}?v={{ landing_asset_version }}">
   {#- A page that extends this shell adds its own sheets here. The React pages add none. -#}
   {% block page_styles %}{% endblock %}
   {% if public_chat_enabled %}<link rel="stylesheet" href="{{ url_for('static', path='/hilalmarkets-public-chat.css') }}?v=20261008-open-list">{% endif %}
@@ -96,7 +98,15 @@
       for the header and adds `#hm-site-footer` for the footer. -#}
   {% block body %}
   <a class="figma-bypass-link" href="#root">Skip to content</a>
-  <div id="root">{{ page_snapshot.get('root', '') | safe }}</div>
+  <div id="root">{% if page_snapshot.get('root') %}{{ page_snapshot.root | safe }}{% else %}
+    <main class="container" data-public-page-intro>
+      <h1>{{ title }}</h1>
+      <p>{{ description }}</p>
+      {% if page in ('landing', 'features', 'how_it_works', 'hilal_methodology') and site_chrome_runtime_config.marketHref %}
+      <a class="hm-btn hm-btn--primary mt-2" href="{{ site_chrome_runtime_config.marketHref }}">Browse coin Passports</a>
+      {% endif %}
+    </main>
+  {% endif %}</div>
   {% endblock %}
   {% include "hilal/partials/cookie_banner.html" %}
   {% if public_chat_enabled %}{% include "hilal/partials/public_chat.html" %}{% endif %}
@@ -106,6 +116,6 @@
   {% if public_chat_enabled %}<script src="{{ url_for('static', path='/hm-source-cards.js') }}?v=20261008-open-list"></script>{% endif %}
   {% if public_chat_enabled %}<script src="{{ url_for('static', path='/hilalmarkets-public-chat.js') }}?v=20261008-open-list"></script>{% endif %}
   {% block page_scripts %}{% endblock %}
-  <script type="module" src="{{ url_for('static', path='/landing/assets/landing.js') }}?v=20261008-open-list"></script>
+  <script type="module" src="{{ url_for('static', path='/landing/assets/landing.js') }}?v={{ landing_asset_version }}"></script>
 </body>
 </html>

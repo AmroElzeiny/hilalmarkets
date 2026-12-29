@@ -30,6 +30,7 @@ __all__ = [
     "RELATED_PASSPORT_COUNT",
     "PassportHeadline",
     "PublicPassport",
+    "passport_examples",
     "passport_headline",
     "related_passports",
     "standard_name",
@@ -96,16 +97,21 @@ def passport_headline(passport: AssetPassportResponse) -> PassportHeadline:
         assessment.methodology_name, assessment.methodology_version, assessment.methodology_code
     )
     status = assessment.status_label
-    if passport.historical.is_historical:
-        # An older version is read as what it said then. "Currently" would be untrue.
+    reviewed = assessment.reviewed_at.date().isoformat()
+    description = f"{coin} was recorded as {status} under {standard}. Reviewed {reviewed}."
+    if assessment.safety_hold:
+        # A hold changes the operational status, not the result of the dated review.
+        verdict = passport.notice
+        description = f"{coin} is under a safety hold. See the review under {standard}."
+    elif passport.historical.is_historical:
         verdict = f"Under {standard}, this older record classified {name} as {status}."
-    elif passport.main_qualification:
-        verdict = (
-            f"Under {standard}, {name} is currently classified as {status}, "
-            "with the condition shown below."
-        )
     else:
-        verdict = f"Under {standard}, {name} is currently classified as {status}."
+        verdict = f"The review dated {reviewed} recorded {name} as {status} under {standard}."
+    if passport.main_qualification:
+        verdict += " Read the condition below."
+    if passport.freshness == "stale" and not passport.historical.is_historical:
+        verdict += " This record is overdue for review."
+        description += " Review overdue."
     identity_parts = [symbol]
     if identity and identity.network_label:
         identity_parts.append(identity.network_label)
@@ -120,10 +126,7 @@ def passport_headline(passport: AssetPassportResponse) -> PassportHeadline:
         standard=standard,
         answer=f"{verdict} {_NOT_A_RULING}",
         page_title=f"Is {name} Halal? {symbol} Shariah Screening & Evidence",
-        description=(
-            f"{coin} is classified as {status} under {standard}. Read the reasons, "
-            "the sources and the evidence dates in its Hilal Markets Evidence Passport."
-        ),
+        description=description,
         report_title=f"{coin} Evidence report",
     )
 
@@ -148,6 +151,16 @@ class PublicPassport:
     @property
     def path(self) -> str:
         return passport_path(self.symbol)
+
+
+def passport_examples(passports: Sequence[PublicPassport]) -> list[PublicPassport]:
+    """Editorial examples for the screener and guide, only while publicly listed."""
+    by_symbol = {item.symbol: item for item in passports}
+    return [
+        by_symbol[symbol]
+        for symbol in ("BTC", "ETH", "STRK", "TAO", "QNT", "SUI")
+        if symbol in by_symbol
+    ]
 
 
 def related_passports(

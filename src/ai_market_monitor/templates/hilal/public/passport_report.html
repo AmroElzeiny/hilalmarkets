@@ -38,7 +38,7 @@
     </div>
     <div class="t-head-copy" style="align-items:flex-start;">
       {{ tone.chip(status_tone, passport.assessment.status_label) }}
-      <p class="t-foot-note">Printed from Hilal Markets. Evidence last checked {{ passport.last_verified_at|short_dt(tz) if passport.last_verified_at else passport.assessment.reviewed_at|short_dt(tz) }}.</p>
+      <p class="t-foot-note">Printed from Hilal Markets. Evidence last checked {{ passport.last_verified_at|short_dt(tz) if passport.last_verified_at else 'Not recorded' }}.</p>
     </div>
   </header>
 
@@ -59,7 +59,7 @@
         <tr><th scope="row">Standard used</th><td>{{ passport.assessment.methodology_name }} v{{ passport.assessment.methodology_version }}</td></tr>
         <tr><th scope="row">Decision made</th><td>{{ passport.decision_date|short_dt(tz) if passport.decision_date else 'Not recorded' }}</td></tr>
         <tr><th scope="row">Published</th><td>{{ passport.publication_date|short_dt(tz) if passport.publication_date else 'Not recorded' }}</td></tr>
-        <tr><th scope="row">Evidence last checked</th><td>{{ passport.last_verified_at|short_dt(tz) if passport.last_verified_at else passport.assessment.reviewed_at|short_dt(tz) }}</td></tr>
+        <tr><th scope="row">Evidence last checked</th><td>{{ passport.last_verified_at|short_dt(tz) if passport.last_verified_at else 'Not recorded' }}</td></tr>
         <tr><th scope="row">Evidence expires</th><td>{{ passport.evidence_expires_at|short_dt(tz) if passport.evidence_expires_at else 'Not recorded' }}</td></tr>
         <tr><th scope="row">Next source check</th><td>{{ passport.next_source_scan_at|short_dt(tz) if passport.next_source_scan_at else 'Not scheduled' }}</td></tr>
       </tbody>

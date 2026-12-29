@@ -10,7 +10,7 @@ standard — not for one sample coin.
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 import pytest
@@ -26,10 +26,12 @@ from ai_market_monitor.schemas.sharia import (
 from ai_market_monitor.services.passport_page import (
     RELATED_PASSPORT_COUNT,
     PublicPassport,
+    passport_examples,
     passport_headline,
     related_passports,
 )
 from ai_market_monitor.services.sharia_automated_screen import METHODOLOGY_SYSTEM_CODE
+from ai_market_monitor.services.sharia_passports import _freshness
 from ai_market_monitor.services.sharia_screening import STATUS_LABELS
 
 NOT_A_RULING = (
@@ -98,19 +100,19 @@ def _passport(
 @pytest.mark.parametrize("status", list(ShariaAssetStatus))
 @pytest.mark.parametrize(("name", "symbol", "network", "kind", "coin"), COINS)
 def test_every_status_and_coin_gets_the_same_template(status, name, symbol, network, kind, coin):
-    headline = passport_headline(
-        _passport(name=name, symbol=symbol, network=network, kind=kind, status=status)
-    )
+    passport = _passport(name=name, symbol=symbol, network=network, kind=kind, status=status)
+    headline = passport_headline(passport)
+    reviewed = passport.assessment.reviewed_at.date().isoformat()
     label = STATUS_LABELS[status]
 
     assert headline.eyebrow == f"{symbol} Evidence Passport"
     assert headline.question == f"Is {coin} Halal?"
     assert headline.answer == (
-        f"Under Test Shariah Standard v2026.07, {name} is currently classified as {label}. "
-        f"{NOT_A_RULING}"
+        f"The review dated {reviewed} recorded {name} as {label} "
+        f"under Test Shariah Standard v2026.07. {NOT_A_RULING}"
     )
     assert headline.page_title == f"Is {name} Halal? {symbol} Shariah Screening & Evidence"
-    for fact in (coin, label, "Test Shariah Standard v2026.07", "Hilal Markets"):
+    for fact in (coin, label, "Test Shariah Standard v2026.07", reviewed):
         assert fact in headline.description, fact
 
 
@@ -135,12 +137,37 @@ def test_a_coin_without_an_identity_record_is_named_from_its_assessment():
     assert headline.identity_line == "BTC · Type not recorded"
 
 
+@pytest.mark.parametrize(("name", "symbol", "network", "kind", "coin"), COINS)
+def test_stale_passports_date_the_result_and_disclose_the_overdue_review(
+    name, symbol, network, kind, coin
+):
+    passport = _passport(name=name, symbol=symbol, network=network, kind=kind)
+    passport.freshness = "stale"
+    headline = passport_headline(passport)
+    for words in (headline.answer, headline.description):
+        assert "currently" not in words
+        assert "overdue" in words
+        assert passport.assessment.reviewed_at.date().isoformat() in words
+        assert headline.standard in words
+
+
 @pytest.mark.parametrize("status", list(ShariaAssetStatus))
 def test_an_older_record_never_says_currently(status):
     answer = passport_headline(_passport(status=status, historical=True)).answer
     assert "currently" not in answer
     assert f"this older record classified Bitcoin as {STATUS_LABELS[status]}" in answer
     assert answer.endswith(NOT_A_RULING)
+
+
+@pytest.mark.parametrize("expired_review", [True, False])
+def test_freshness_uses_the_first_deadline_even_when_dates_have_different_timezones(expired_review):
+    now = datetime.now(UTC)
+    past, future = now - timedelta(days=1), (now + timedelta(days=15)).replace(tzinfo=None)
+    assert _freshness(
+        status=ShariaAssetStatus.ELIGIBLE,
+        next_review_at=past if expired_review else future,
+        valid_until=future if expired_review else past,
+    ) == "stale"
 
 
 def test_a_condition_is_pointed_to_not_dropped():
@@ -150,7 +177,19 @@ def test_a_condition_is_pointed_to_not_dropped():
             qualification="Spot holding only.",
         )
     ).answer
-    assert "classified as Eligible with qualifications, with the condition shown below." in answer
+    assert "as Eligible with qualifications under Test Shariah Standard" in answer
+    assert "Read the condition below." in answer
+
+
+def test_safety_hold_is_distinct_from_the_last_review():
+    passport = _passport(status=ShariaAssetStatus.UNDER_REVIEW)
+    passport.assessment.safety_hold = True
+    passport.assessment.approved_status = ShariaAssetStatus.ELIGIBLE
+    passport.notice = "Under review on a safety hold. The last approved assessment was eligible."
+    headline = passport_headline(passport)
+    assert passport.notice in headline.answer
+    assert "safety hold" in headline.description
+    assert "recorded as Under review" not in headline.description
 
 
 def test_the_machine_standard_says_what_it_is_in_the_answer():
@@ -211,6 +250,13 @@ def _catalogue() -> list[PublicPassport]:
     ethereum = [_entry(s) for s in ("USDC", "USDT", "LINK", "UNI", "AAVE", "DAI", "MKR")]
     solana = [_entry(s, network="Solana") for s in ("JUP", "BONK", "PYTH")]
     return natives + ethereum + solana
+
+
+@pytest.mark.parametrize("symbol", ["BTC", "ETH", "STRK", "TAO", "QNT", "SUI"])
+def test_examples_use_only_available_passports_and_their_own_identity(symbol):
+    example = _entry(symbol)
+    assert passport_examples([_entry("OTHER"), example]) == [example]
+    assert passport_examples([]) == []
 
 
 def test_a_passport_never_links_to_itself_and_links_a_fixed_number():

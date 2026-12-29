@@ -6,7 +6,7 @@ import Component04HowHilalMarketsWorks from './imports/04HowHilalMarketsWorks'
 import Component06CoreFeatures from './imports/06CoreFeatures-1'
 import Component07TrustAndControl from './imports/07TrustAndControl'
 import { trackFaqOpen } from './analytics'
-import { BackToTop, dashboardEntryHref, SiteFooter, SiteNav } from './components/SiteChrome'
+import { BackToTop, dashboardEntryHref, marketHref, SiteFooter, SiteNav } from './components/SiteChrome'
 import { Icon, IconBadge, type IconName } from './components/Icon'
 import Pricing from './components/Pricing'
 import { TrackedCta, TrackedSection } from './components/Tracking'
@@ -217,6 +217,7 @@ const NEXT_STEPS: Array<{ icon: IconName; title: string; note: string }> = [
 
 function Ecosystem() {
   const entry = dashboardEntryHref()
+  const markets = marketHref()
   return (
     <section id="ecosystem" className="hm-page bg-white py-[clamp(72px,8vw,116px)]">
       <div className="hm-shell">
@@ -250,6 +251,10 @@ function Ecosystem() {
                   {step.title}
                 </h3>
                 <p className="mt-2 text-[14px] leading-[1.55] text-[#4a505a]">{step.note}</p>
+                {step.icon === 'passport' && markets && (
+                  <TrackedCta href={markets} analyticsName="browse_passports" analyticsLocation="home_ecosystem"
+                    className="hm-btn hm-btn--primary mt-2">Browse coin Passports</TrackedCta>
+                )}
               </li>
             </Reveal>
           ))}

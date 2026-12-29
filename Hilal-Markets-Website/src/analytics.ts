@@ -116,6 +116,7 @@ export type ChromeRuntimeConfig = {
   primaryCtaLabel?: string
   /** The public Market page, or `null` while the launch stage hides it. */
   marketHref?: string | null
+  blogHref?: string
 }
 
 /**

@@ -1,42 +1,33 @@
+import pytest
+
+from ai_market_monitor.services.feature_control import STOPPED_COIN_TASKS
 from ai_market_monitor.worker import _fetch_exchange_symbols, app
 
 
-def test_sharia_governance_worker_tasks_and_cadences_are_registered():
+def test_coin_research_and_review_have_no_automatic_schedule():
     schedule = app.conf.beat_schedule
-
-    # The tick is daily and the cadence is a week. They are deliberately different
-    # numbers: this task is also where a newly listed coin gets discovered and first
-    # researched, so tying its tick to the re-check cadence would have made a coin added
-    # on Tuesday wait for the next weekly firing before anything looked at it.
-    assert schedule["process-sharia-authority-imports"] == {
-        "task": "ai_market_monitor.process_sharia_authority_imports",
-        "schedule": 24 * 60 * 60,
-        # A late copy is dropped; the next send does the work. See `_expire_repeats`.
-        "options": {"expires": float(24 * 60 * 60)},
-    }
-    assert schedule["send-sharia-review-reminders-hourly"] == {
-        "task": "ai_market_monitor.send_sharia_review_reminders",
-        "schedule": 60 * 60,
-        # A late copy is dropped; the next send does the work. See `_expire_repeats`.
-        "options": {"expires": float(60 * 60)},
-    }
-    assert schedule["retry-sharia-admin-telegram-every-minute"] == {
-        "task": "ai_market_monitor.retry_sharia_admin_telegram",
-        "schedule": 60,
-        # A late copy is dropped; the next send does the work. See `_expire_repeats`.
-        "options": {"expires": float(60)},
-    }
+    assert not STOPPED_COIN_TASKS.intersection(entry["task"] for entry in schedule.values())
     assert schedule["retry-account-emails-every-minute"] == {
         "task": "ai_market_monitor.retry_account_emails",
         "schedule": 60,
         # A late copy is dropped; the next send does the work. See `_expire_repeats`.
         "options": {"expires": float(60)},
     }
-    assert schedule["monitor-published-sharia-sources"] == {
-        "task": "ai_market_monitor.monitor_published_sharia_sources",
-        "schedule": 24 * 60 * 60,
-        # A late copy is dropped; the next send does the work. See `_expire_repeats`.
-        "options": {"expires": float(24 * 60 * 60)},
+    assert schedule["schedule-due-scans-every-minute"]["task"] == (
+        "ai_market_monitor.schedule_due_scans"
+    )
+    assert "editorial-tick" in schedule
+
+
+@pytest.mark.parametrize("name", sorted(STOPPED_COIN_TASKS))
+def test_previously_queued_coin_tasks_cannot_start_work(name, monkeypatch):
+    def forbidden(*args, **kwargs):
+        pytest.fail("A stopped task started background work")
+
+    monkeypatch.setattr("ai_market_monitor.worker._run_async_task", forbidden)
+    kwargs = {"asset_ids": ["old-queued-asset"]} if name.endswith("open_cases") else {}
+    assert app.tasks[name].run(**kwargs) == {
+        "status": "disabled", "disabled": True, "reason": "coin_automation_stopped"
     }
 
 

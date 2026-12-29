@@ -1,0 +1,79 @@
+{% extends "hilal/public/react_site.html" %}
+{% block body %}
+<a class="figma-bypass-link" href="#top">Skip to content</a>
+<div id="root">{% if page_snapshot.root %}{{ page_snapshot.root|safe }}{% else %}{% include 'hilal/partials/public_header.html' %}{% endif %}</div>
+<main id="top" tabindex="-1">
+<header class="public-hero"><div class="container">
+{% if blog_article %}
+<a class="link-arrow" href="/blog">Blog</a>
+<a class="eyebrow" href="/blog/category/{{ blog_article.idea.category }}">{{ categories[blog_article.idea.category][0] }}</a>
+<h1 class="break-words">{{ title }}</h1><p>{{ description }}</p>
+<p>Hilal Markets · {% if preview %}Private preview{% else %}{{ blog_article.first_live.strftime('%d %b %Y') }}{% if blog_article.modified != blog_article.first_live %} · Updated {{ blog_article.modified.strftime('%d %b %Y') }}{% endif %}{% endif %}</p>
+{% else %}
+<h1>{{ title }}</h1>
+<form class="hero-actions" method="get" role="search">
+<label>Search articles <input type="search" name="q" maxlength="100" value="{{ q }}"></label>
+<button class="btn btn-primary">Search</button>
+</form>
+<nav class="chip-row" aria-label="Categories">
+<a class="btn btn-secondary" href="/blog">All articles</a>
+{% for key,(label,target) in categories.items() %}<a class="btn btn-secondary" href="/blog/category/{{ key }}" {% if category==key %}aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
+</nav>
+{% endif %}
+</div></header>
+{% if blog_article %}
+<article class="section"><div class="container break-words">
+{% for p in blog_article.draft.paragraphs %}
+{% if p.heading %}<h2>{{ p.heading }}</h2>{% endif %}
+<p>{% for chunk in blog_article.parts[loop.index0] %}{% if chunk.href and (not chunk.href.startswith('/blog/') or chunk.href in available_links) %}<a href="{{ chunk.href }}">{{ chunk.text }}</a>{% else %}{{ chunk.text }}{% endif %}{% endfor %} {% for n in p.citations %}<a href="#source-{{ n }}" aria-label="Source {{ n+1 }}">[{{ n+1 }}]</a>{% endfor %}</p>
+{% endfor %}
+<h2>Sources</h2>
+{% for source in blog_article.package %}
+<div id="source-{{ loop.index0 }}" class="card">
+<h3><a href="{{ source.url }}">{{ source.data.publisher }} · {{ source.data.excerpt if source.data.passport else 'Source document' }}</a></h3>
+{% if source.data.passport %}
+<p>{{ source.data.standard }} · {{ source.data.assessment.reviewed_at[:10] }}</p>
+<p>{{ source.data.answer }}</p>
+<p>{{ source.data.restriction or '' }}</p>
+{% for use in source.data.coverage %}<p>{{ use.label }} {{ use.status }} {{ use.reason }}</p>{% endfor %}
+{% else %}<p>{{ source.data.published[:10] }}</p><blockquote>{{ source.data.excerpt }}</blockquote>{% endif %}
+{% if source.market %}
+{% set m=source.market %}
+<figure>
+<svg viewBox="0 0 600 180" role="img" aria-label="Daily closing prices for {{ m.pair }} on {{ m.exchange }}">
+<polyline fill="none" stroke="currentColor" points="{{ m.points }}"/>
+</svg>
+<figcaption>{{ m.exchange }} · {{ m.pair }} · Daily closes in UTC through {{ m.cutoff }}. First to last close {{ '%.2f'|format(m.change) }}%. Standard deviation of daily returns {{ '%.2f'|format(m.volatility) }}%.</figcaption>
+<table><thead><tr><th>Date</th><th>Close</th></tr></thead><tbody>
+{% for date,price in m.rows %}<tr><td>{{ date }}</td><td>{{ price }}</td></tr>{% endfor %}
+</tbody></table>
+</figure>
+{% endif %}
+<p>Checked {{ source.retrieved[:10] }}{% if source.data.expires %} · Evidence expires {{ source.data.expires[:10] }}{% endif %}</p>
+</div>
+{% endfor %}
+<p class="legal-callout">AI tools assisted with this article. A Hilal Markets editor reviewed the final version.</p>
+{% if public_market_href %}<a class="btn btn-primary" href="{{ public_market_href }}">Explore Markets</a>{% endif %}
+</div></article>
+{% if related %}{% set groups=[('Related articles',related)] %}{% endif %}
+{% elif not groups %}<section class="section"><div class="container"><p>{{ 'No articles match your search.' if q else 'No articles here yet.' }}</p></div></section>{% endif %}
+{% for label,items in groups %}
+<section class="section"><div class="container">
+<div class="section-heading"><h2>{{ label }}</h2></div>
+<div class="grid {{ 'grid-3' if items|length>1 else '' }}">
+{% for item in items %}<article class="card break-words">
+<span class="eyebrow">{{ categories[item.idea.category][0] }}</span>
+<h3><a href="{{ item.path }}">{{ item.draft.title }}</a></h3>
+<p>{{ item.draft.summary }}</p><time datetime="{{ item.first_live.isoformat() }}">{{ item.first_live.strftime('%d %b %Y') }}</time>
+</article>{% endfor %}
+</div></div></section>
+{% endfor %}
+{% if prev_page or next_page %}<nav class="container hero-actions" aria-label="Article pages">
+{% if prev_page %}<a class="btn btn-secondary" href="{{ prev_page }}">Previous</a>{% endif %}
+<span>Page {{ page_number }}</span>
+{% if next_page %}<a class="btn btn-secondary" href="{{ next_page }}">Next</a>{% endif %}
+</nav>{% endif %}
+<section class="section"><div class="container"><a class="link-arrow" href="/hilal-methodology">Explore the Hilal Methodology</a></div></section>
+</main>
+<div id="hm-site-footer">{% if page_snapshot.get('hm-site-footer') %}{{ page_snapshot.get('hm-site-footer')|safe }}{% else %}{% include 'hilal/partials/public_footer.html' %}{% endif %}</div>
+{% endblock %}

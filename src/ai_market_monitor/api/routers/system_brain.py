@@ -1880,6 +1880,9 @@ async def system_brain_assistant(
     return _protect(JSONResponse(result.model_dump(mode="json")))
 
 
+from ai_market_monitor.editorial import admin as editorial_admin  # noqa: E402,F401
+
+
 @router.get(
     "/dashboard/system-brain/{section_name}",
     response_class=HTMLResponse,

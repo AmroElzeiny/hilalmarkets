@@ -12,6 +12,7 @@ from celery.signals import task_postrun
 from ai_market_monitor.core.config import get_settings
 from ai_market_monitor.core.logging import configure_logging
 from ai_market_monitor.core.startup import validate_runtime_configuration
+from ai_market_monitor.services.feature_control import stopped_coin_automation
 
 if TYPE_CHECKING:
     from ai_market_monitor.services.interfaces import MarketDataProvider
@@ -70,6 +71,7 @@ app.conf.update(
     worker_redirect_stdouts_level="INFO",
     task_time_limit=TASK_HARD_TIME_LIMIT_SECONDS,
     beat_schedule={
+        "editorial-tick": {"task": "ai_market_monitor.editorial_tick", "schedule": 60},
         "evaluate-due-trial-cycles-every-hour": {
             "task": "ai_market_monitor.evaluate_due_trial_cycles",
             "schedule": 60 * 60,
@@ -176,38 +178,6 @@ app.conf.update(
             "task": "ai_market_monitor.process_capability_extensions",
             "schedule": 30,
         },
-        "send-compliance-digests-every-hour": {
-            "task": "ai_market_monitor.send_compliance_digests",
-            "schedule": 60 * 60,
-        },
-        # Ticks daily; what is actually *due* is decided inside, against
-        # `sharia_source_scan_interval_hours` (a week). The tick and the cadence are
-        # deliberately different numbers.
-        #
-        # They used to be the same one, and that made the cadence mean two things at
-        # once. Raising the re-check cadence to a week would then also have made this
-        # task run weekly — and this task is not only the authority import: it is where a
-        # newly listed coin gets its identity discovered and its first research run. A
-        # coin added on Tuesday would have waited until the next weekly tick before the
-        # product looked at it at all. The importers already refuse to re-fetch inside
-        # the cadence (see `fasset_import.import_latest`), so a daily tick costs nothing
-        # and keeps new coins moving.
-        "process-sharia-authority-imports": {
-            "task": "ai_market_monitor.process_sharia_authority_imports",
-            "schedule": 24 * 60 * 60,
-        },
-        "resolve-official-sources-daily": {
-            "task": "ai_market_monitor.resolve_official_sources",
-            "schedule": 24 * 60 * 60,
-        },
-        "send-sharia-review-reminders-hourly": {
-            "task": "ai_market_monitor.send_sharia_review_reminders",
-            "schedule": 60 * 60,
-        },
-        "retry-sharia-admin-telegram-every-minute": {
-            "task": "ai_market_monitor.retry_sharia_admin_telegram",
-            "schedule": 60,
-        },
         # Does Creem charge what the website shows? Card checkout sends Creem a product id
         # and Creem charges its own price for it; when the two differ, the customer pays
         # and the payment is refused as the wrong amount. That happened silently from
@@ -245,39 +215,7 @@ app.conf.update(
             "task": "ai_market_monitor.expire_ended_paid_access",
             "schedule": 5 * 60,
         },
-        # The re-review of every coin that already carries a published Shariah status:
-        # its official pages are fetched again and a reviewer is asked to look only when
-        # one of them changed in a way the research marks as possibly material.
-        #
-        # Ticks daily, and each coin is due once a week — `sharia_source_scan_interval_hours`.
-        # A daily tick over coins that are not due is a handful of cheap queries, and it
-        # is what stops a coin published just after a weekly tick waiting nearly two weeks
-        # for its first look.
-        "monitor-published-sharia-sources": {
-            "task": "ai_market_monitor.monitor_published_sharia_sources",
-            "schedule": 24 * 60 * 60,
-        },
-        # Gathers the website, whitepaper and repository for coins that are tradeable
-        # but that no authority has ruled on. Writes no Shariah status of any kind.
-        # It is on this beat rather than run by hand so that a deployment picks it up
-        # by itself: the researcher starts on its own after the VPS restarts.
-        "research-unscreened-tradeable-coins": {
-            "task": "ai_market_monitor.research_unscreened_coins",
-            "schedule": settings.unscreened_research_interval_hours * 60 * 60,
-        },
-        # Reads those coins' own pages and records what the automated screen makes of
-        # them. Offset by an hour from the researcher above so it works on links that
-        # have already been gathered rather than racing it for an empty queue.
-        #
-        # It publishes nothing. Every row it writes is a proposal marked as reviewed by
-        # nobody, and only the application's own approval route can turn one into a
-        # published status.
-        "screen-researched-coins": {
-            "task": "ai_market_monitor.screen_researched_coins",
-            "schedule": settings.automated_screen_interval_hours * 60 * 60,
-        },
-        # Size, rank and how each screened coin moved over weeks — what an exchange
-        # ticker cannot say. Two provider calls for the whole list, once a day.
+        # Public market size, rank and long-range movement for the Market page.
         "refresh-market-numbers": {
             "task": "ai_market_monitor.refresh_market_numbers",
             "schedule": settings.market_numbers_interval_hours * 60 * 60,
@@ -606,32 +544,32 @@ def process_capability_extensions() -> dict:
 
 @app.task(name="ai_market_monitor.send_compliance_digests")
 def send_compliance_digests() -> dict:
-    return _run_async_task(_send_compliance_digests())
+    return stopped_coin_automation()
 
 
 @app.task(name="ai_market_monitor.process_sc_malaysia_imports")
 def process_sc_malaysia_imports() -> dict:
-    return _run_async_task(_process_sharia_authority_imports())
+    return stopped_coin_automation()
 
 
 @app.task(name="ai_market_monitor.process_sharia_authority_imports")
 def process_sharia_authority_imports() -> dict:
-    return _run_async_task(_process_sharia_authority_imports())
+    return stopped_coin_automation()
 
 
 @app.task(name="ai_market_monitor.resolve_official_sources")
 def resolve_official_sources() -> dict:
-    return _run_async_task(_resolve_official_sources())
+    return stopped_coin_automation()
 
 
 @app.task(name="ai_market_monitor.recheck_official_sources_for_open_cases")
 def recheck_official_sources_for_open_cases(asset_ids: list[str] | None = None) -> dict:
-    return _run_async_task(_recheck_official_sources_for_open_cases(asset_ids))
+    return stopped_coin_automation()
 
 
 @app.task(name="ai_market_monitor.send_sharia_review_reminders")
 def send_sharia_review_reminders() -> dict:
-    return _run_async_task(_send_sharia_review_reminders())
+    return stopped_coin_automation()
 
 
 @app.task(name="ai_market_monitor.retry_payment_emails")
@@ -666,22 +604,22 @@ def expire_ended_paid_access() -> dict:
 
 @app.task(name="ai_market_monitor.retry_sharia_admin_telegram")
 def retry_sharia_admin_telegram() -> dict:
-    return _run_async_task(_retry_sharia_admin_telegram())
+    return stopped_coin_automation()
 
 
 @app.task(name="ai_market_monitor.monitor_published_sharia_sources")
 def monitor_published_sharia_sources() -> dict:
-    return _run_async_task(_monitor_published_sharia_sources())
+    return stopped_coin_automation()
 
 
 @app.task(name="ai_market_monitor.research_unscreened_coins")
 def research_unscreened_coins() -> dict:
-    return _run_async_task(_research_unscreened_coins())
+    return stopped_coin_automation()
 
 
 @app.task(name="ai_market_monitor.screen_researched_coins")
 def screen_researched_coins() -> dict:
-    return _run_async_task(_screen_researched_coins())
+    return stopped_coin_automation()
 
 
 @app.task(name="ai_market_monitor.refresh_market_numbers")
@@ -1469,8 +1407,7 @@ async def _process_sharia_authority_imports() -> dict:
 async def _resolve_official_sources() -> dict:
     """Find and prove every asset's official news page, and any community page it finds.
 
-    Runs on its own daily, and again inside the authority import sweep so that newly
-    approved identities get their links proved before anything researches them.
+    Runs when explicitly invoked, including from an authority import request.
 
     A failure here is reported and never raised. Losing the links for one sweep leaves
     the previous, already-proved ones in place; letting the exception escape would take
@@ -1589,8 +1526,8 @@ async def _recheck_official_sources_for_open_cases(
       a reviewer who ticked three coins started a fetch of all hundred and fifty-seven,
       minutes of work against other people's servers that nobody asked for.
 
-    Reported and never raised, like the scheduled sweep. This is a background job nobody
-    is watching the return value of; a coin whose site is down must not stop the rest.
+    Reported and never raised. This is a background job nobody is watching the return
+    value of; a coin whose site is down must not stop the rest.
     """
 
     from uuid import UUID
@@ -1645,9 +1582,7 @@ async def _recheck_official_sources_for_open_cases(
 async def _research_unscreened_coins() -> dict:
     """Gather provider facts for tradeable coins that carry no Shariah result.
 
-    Runs on its own schedule, so a deployment starts it without anybody asking: after
-    the VPS restarts, Celery beat picks this up on its next tick and the researcher
-    works through the queue on its own.
+    Runs only when explicitly invoked.
 
     It writes **no Shariah status**. What it stores is the project's own website,
     whitepaper, repository and logo — the factual half of a Passport, gathered in
@@ -1698,33 +1633,16 @@ SCREEN_LOCK_SECONDS = 2 * 60 * 60
 
 SCREEN_LOCK_KEY = "hilalmarkets:lock:screen-researched-coins"
 
-#: The pause between one sweep ending and the next one starting while coins still wait.
-SCREEN_CHAIN_DELAY_SECONDS = 60
-
-
-def _queue_next_screen_sweep() -> None:
-    """Start another sweep shortly. Its own function so a test can watch it happen."""
-
-    screen_researched_coins.apply_async(countdown=SCREEN_CHAIN_DELAY_SECONDS)
-
 
 async def _screen_researched_coins() -> dict:
     """Read the pages of researched coins and record what the automated screen makes of them.
 
-    Runs after the researcher, on its own beat, so a deployment starts it without
-    anybody asking. It reads a project's own website, documentation and whitepaper, and
-    writes an :class:`AutomatedScreenRun` saying what it found, with the sentence behind
-    every reason.
+    Runs only when explicitly invoked. It reads a project's own website,
+    documentation and whitepaper, and writes an :class:`AutomatedScreenRun`
+    saying what it found, with the sentence behind every reason.
 
-    **It keeps going until every waiting coin is read.** One sweep takes up to
-    ``AUTOMATED_SCREEN_BATCH_LIMIT`` coins within its time budget; when coins are still
-    waiting, it queues the next sweep before it returns. It used to stop after one batch
-    a day: twenty-five coins against more than two hundred new ones a day, so the queue
-    could only grow and most new coins were never read at all. Two sweeps never run at
-    once — the lock refuses the second, so no coin is read or paid for twice.
-
-    A sweep that finished no coin at all does not queue another, so a provider outage or
-    a coin that fails every time cannot spin the worker. The daily beat tries again.
+    One manually requested sweep takes up to ``AUTOMATED_SCREEN_BATCH_LIMIT`` coins
+    within its time budget. Two sweeps never run at once: the lock refuses the second.
 
     **It publishes nothing.** No ``AssetShariaAssessment`` is created, no authority's
     data is touched, and ``published`` stays false on every row it writes. What it
@@ -1774,9 +1692,6 @@ async def _screen_researched_coins() -> dict:
     payload = result.as_dict()
     waiting = len(wanted) - result.stored - len(result.failed)
     payload["still_waiting"] = max(0, waiting)
-    if result.stored and waiting > 0:
-        _queue_next_screen_sweep()
-        payload["next_sweep"] = "queued"
     return payload
 
 
@@ -2334,3 +2249,10 @@ async def _cleanup_setup_observability() -> dict:
         result = await SetupObservabilityService(session, settings).cleanup()
         await session.commit()
         return result
+
+@app.task(name="ai_market_monitor.editorial_tick")
+def editorial_tick():
+    from ai_market_monitor.core.database import SessionFactory
+    from ai_market_monitor.editorial.jobs import tick
+
+    return _run_async_task(tick(SessionFactory, settings))

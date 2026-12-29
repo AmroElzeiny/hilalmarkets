@@ -1,0 +1,10 @@
+{% if passport_examples %}
+<nav aria-label="Example Evidence Passports">
+  <p>Explore a coin’s screening evidence</p>
+  <ul class="hero-actions">
+    {% for item in passport_examples %}
+    <li><a class="link-arrow" href="{{ item.path }}">{{ item.coin }}</a></li>
+    {% endfor %}
+  </ul>
+</nav>
+{% endif %}

@@ -160,15 +160,17 @@ def social_image_url(base_url: str, configured: str | None = None) -> str:
 #: `test_the_unlinked_page_is_unlinked_everywhere` in
 #: tests/unit/test_invariant_public_waitlist_surface.py.
 PUBLIC_NAVIGATION = (
+    NavigationItem("How it works", "public_how_it_works", "how_it_works"),
     NavigationItem("Features", "public_features", "features"),
-    NavigationItem("How It Works", "public_how_it_works", "how_it_works"),
     # The screened coins, every one of them, open to everybody — see
     # `services/public_market.py`. Hidden with Pricing before launch, with the rest of
     # what only opens at launch.
     NavigationItem("Markets", "public_market", "market"),
+    NavigationItem("Blog", "public_blog", "blog"),
     # A section of the home page, not a page: the separate Pricing page went stale and
     # was taken down on 4 October 2026. The React header links to the same section.
     NavigationItem("Pricing", "public_home", "pricing", home_section=PRICING_PATH),
+    NavigationItem("FAQ", "public_home", "faq", home_section="/#faq"),
     NavigationItem("Help Center", "public_help", "help"),
 )
 
@@ -195,6 +197,7 @@ FOOTER_NAVIGATION = (
             # The public Market page, not the dashboard's Halal Assets: it opens without
             # an account, which is the only kind of page this footer may lead to.
             NavigationItem("Markets", "public_market", "market"),
+            NavigationItem("Blog", "public_blog", "blog"),
             # The published screening standard. In the footer because it has to be
             # reachable *before* somebody meets a result from it — the warnings inside
             # the product link here, but a person deciding whether to trust this product
